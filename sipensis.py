@@ -36,7 +36,7 @@ def load_master_registry():
         return None
 
 
-# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester
+# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester (Termasuk Mapel)
 def proses_update_rekap_semester(sh_guru):
     try:
         sheet_absensi = sh_guru.worksheet("Absensi Siswa")
@@ -45,7 +45,11 @@ def proses_update_rekap_semester(sh_guru):
             return
 
         df_absensi = pd.DataFrame(data_absensi)
-        if "Tanggal" not in df_absensi.columns or "Status" not in df_absensi.columns:
+        if (
+            "Tanggal" not in df_absensi.columns
+            or "Status" not in df_absensi.columns
+            or "Mapel" not in df_absensi.columns
+        ):
             return
 
         df_absensi["Tanggal_DT"] = pd.to_datetime(
@@ -63,6 +67,7 @@ def proses_update_rekap_semester(sh_guru):
                     columns=[
                         "Sekolah",
                         "Kelas",
+                        "Mapel",
                         "No_Absen",
                         "Nama_Siswa",
                         "Hadir",
@@ -74,7 +79,7 @@ def proses_update_rekap_semester(sh_guru):
 
             pivot = pd.pivot_table(
                 df_sub,
-                index=["Sekolah", "Kelas", "No_Absen", "Nama_Siswa"],
+                index=["Sekolah", "Kelas", "Mapel", "No_Absen", "Nama_Siswa"],
                 columns="Status",
                 aggfunc="size",
                 fill_value=0,
@@ -87,6 +92,7 @@ def proses_update_rekap_semester(sh_guru):
             cols_order = [
                 "Sekolah",
                 "Kelas",
+                "Mapel",
                 "No_Absen",
                 "Nama_Siswa",
                 "Hadir",
@@ -428,7 +434,6 @@ else:
                                 with st.form("form_presensi"):
                                     status_list = []
                                     for _, row in df_final_siswa.iterrows():
-                                        # Menggunakan Border Container untuk setiap baris siswa agar lebih rapi
                                         with st.container(border=True):
                                             c1, c2, c3 = st.columns([1, 2, 3])
                                             with c1:
@@ -440,7 +445,6 @@ else:
                                                     f"**{row.get('Nama_Siswa')}**"
                                                 )
                                             with c3:
-                                                # Status dalam bentuk Radio Horizontal (Check-box style rapi)
                                                 status = st.radio(
                                                     "Status",
                                                     [
@@ -567,7 +571,6 @@ else:
                                                     sh_guru
                                                 )
 
-                                                # Efek Balon dan Notifikasi Modern
                                                 st.balloons()
                                                 st.success(
                                                     "🎉 Luar Biasa! Data presensi harian & rekap otomatis berhasil disimpan!"
@@ -584,7 +587,7 @@ else:
         elif menu == "📈 Rekap Semester":
             st.subheader("📈 Rekapitulasi Ketidakhadiran Semester")
             st.write(
-                "Rekapitulasi otomatis S, I, A, dan Hadir berdasarkan data presensi harian."
+                "Rekapitulasi otomatis S, I, A, dan Hadir berdasarkan data presensi harian per Sekolah, Kelas, dan Mata Pelajaran."
             )
 
             # Sinkronisasi otomatis saat menu dibuka
@@ -597,32 +600,91 @@ else:
                 ]
             )
 
-            with tab_ganjil:
-                st.markdown("### Rekap Semester Ganjil")
+            def tampilkan_rekap_filter(nama_sheet):
                 try:
-                    sheet_ganjil = sh_guru.worksheet("Rekap Semester Ganjil")
-                    data_ganjil = sheet_ganjil.get_all_records()
-                    if data_ganjil:
-                        st.dataframe(
-                            pd.DataFrame(data_ganjil),
-                            use_container_width=True,
+                    sheet_rekap = sh_guru.worksheet(nama_sheet)
+                    data_rekap = sheet_rekap.get_all_records()
+                    if not data_rekap:
+                        st.info(f"Belum ada data presensi untuk {nama_sheet}.")
+                        return
+
+                    df_rekap = pd.DataFrame(data_rekap)
+
+                    # Panel Filter Interaktif Sesuai Kebutuhan Lapangan Guru
+                    st.markdown("#### 🔍 Filter Data Rekapitulasi")
+                    col_f1, col_f2, col_f3 = st.columns(3)
+
+                    schools = (
+                        df_rekap["Sekolah"].unique().tolist()
+                        if "Sekolah" in df_rekap.columns
+                        else []
+                    )
+                    sel_school = col_f1.selectbox(
+                        "🏫 Pilih Sekolah",
+                        ["Semua Sekolah"] + schools,
+                        key=f"sch_{nama_sheet}",
+                    )
+
+                    if sel_school != "Semua Sekolah":
+                        classes = (
+                            df_rekap[df_rekap["Sekolah"] == sel_school]["Kelas"]
+                            .unique()
+                            .tolist()
+                            if "Kelas" in df_rekap.columns
+                            else []
                         )
                     else:
-                        st.info("Belum ada data presensi untuk Semester Ganjil.")
+                        classes = (
+                            df_rekap["Kelas"].unique().tolist()
+                            if "Kelas" in df_rekap.columns
+                            else []
+                        )
+                    sel_class = col_f2.selectbox(
+                        "📚 Pilih Kelas",
+                        ["Semua Kelas"] + classes,
+                        key=f"cls_{nama_sheet}",
+                    )
+
+                    df_filtered_tmp = df_rekap.copy()
+                    if sel_school != "Semua Sekolah":
+                        df_filtered_tmp = df_filtered_tmp[
+                            df_filtered_tmp["Sekolah"] == sel_school
+                        ]
+                    if sel_class != "Semua Kelas":
+                        df_filtered_tmp = df_filtered_tmp[
+                            df_filtered_tmp["Kelas"] == sel_class
+                        ]
+
+                    mapels = (
+                        df_filtered_tmp["Mapel"].unique().tolist()
+                        if "Mapel" in df_filtered_tmp.columns
+                        else []
+                    )
+                    sel_mapel = col_f3.selectbox(
+                        "📖 Pilih Mata Pelajaran",
+                        ["Semua Mapel"] + mapels,
+                        key=f"mpl_{nama_sheet}",
+                    )
+
+                    # Terapkan Filter ke DataFrame Tampilan
+                    df_final = df_rekap.copy()
+                    if sel_school != "Semua Sekolah":
+                        df_final = df_final[df_final["Sekolah"] == sel_school]
+                    if sel_class != "Semua Kelas":
+                        df_final = df_final[df_final["Kelas"] == sel_class]
+                    if sel_mapel != "Semua Mapel":
+                        df_final = df_final[df_final["Mapel"] == sel_mapel]
+
+                    st.markdown("---")
+                    st.dataframe(df_final, use_container_width=True)
+
                 except Exception:
-                    st.info("Tab 'Rekap Semester Ganjil' belum tersedia.")
+                    st.info(f"Tab '{nama_sheet}' belum tersedia atau belum ada data.")
+
+            with tab_ganjil:
+                st.markdown("### Rekap Semester Ganjil")
+                tampilkan_rekap_filter("Rekap Semester Ganjil")
 
             with tab_genap:
                 st.markdown("### Rekap Semester Genap")
-                try:
-                    sheet_genap = sh_guru.worksheet("Rekap Semester Genap")
-                    data_genap = sheet_genap.get_all_records()
-                    if data_genap:
-                        st.dataframe(
-                            pd.DataFrame(data_genap),
-                            use_container_width=True,
-                        )
-                    else:
-                        st.info("Belum ada data presensi untuk Semester Genap.")
-                except Exception:
-                    st.info("Tab 'Rekap Semester Genap' belum tersedia.")
+                tampilkan_rekap_filter("Rekap Semester Genap")
