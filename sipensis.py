@@ -36,6 +36,101 @@ def load_master_registry():
         return None
 
 
+# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester
+def proses_update_rekap_semester(sh_guru):
+    try:
+        sheet_absensi = sh_guru.worksheet("Absensi Siswa")
+        data_absensi = sheet_absensi.get_all_records()
+        if not data_absensi:
+            return
+
+        df_absensi = pd.DataFrame(data_absensi)
+        if "Tanggal" not in df_absensi.columns or "Status" not in df_absensi.columns:
+            return
+
+        df_absensi["Tanggal_DT"] = pd.to_datetime(
+            df_absensi["Tanggal"], errors="coerce"
+        )
+        df_absensi["Bulan"] = df_absensi["Tanggal_DT"].dt.month
+
+        # Semester Ganjil (Juli - Des), Semester Genap (Jan - Jun)
+        df_ganjil = df_absensi[df_absensi["Bulan"].isin([7, 8, 9, 10, 11, 12])]
+        df_genap = df_absensi[df_absensi["Bulan"].isin([1, 2, 3, 4, 5, 6])]
+
+        def generate_rekap_df(df_sub):
+            if df_sub.empty:
+                return pd.DataFrame(
+                    columns=[
+                        "Sekolah",
+                        "Kelas",
+                        "No_Absen",
+                        "Nama_Siswa",
+                        "Hadir",
+                        "Sakit",
+                        "Izin",
+                        "Alfa",
+                    ]
+                )
+
+            pivot = pd.pivot_table(
+                df_sub,
+                index=["Sekolah", "Kelas", "No_Absen", "Nama_Siswa"],
+                columns="Status",
+                aggfunc="size",
+                fill_value=0,
+            ).reset_index()
+
+            for col in ["Hadir", "Sakit", "Izin", "Alfa"]:
+                if col not in pivot.columns:
+                    pivot[col] = 0
+
+            cols_order = [
+                "Sekolah",
+                "Kelas",
+                "No_Absen",
+                "Nama_Siswa",
+                "Hadir",
+                "Sakit",
+                "Izin",
+                "Alfa",
+            ]
+            existing_cols = [c for c in cols_order if c in pivot.columns]
+            return pivot[existing_cols]
+
+        df_rekap_ganjil = generate_rekap_df(df_ganjil)
+        df_rekap_genap = generate_rekap_df(df_genap)
+
+        # Update Sheet Ganjil
+        try:
+            ws_g = sh_guru.worksheet("Rekap Semester Ganjil")
+        except Exception:
+            ws_g = sh_guru.add_worksheet(
+                title="Rekap Semester Ganjil", rows="1000", cols="10"
+            )
+        ws_g.clear()
+        if not df_rekap_ganjil.empty:
+            ws_g.update(
+                [df_rekap_ganjil.columns.values.tolist()]
+                + df_rekap_ganjil.values.tolist()
+            )
+
+        # Update Sheet Genap
+        try:
+            ws_gen = sh_guru.worksheet("Rekap Semester Genap")
+        except Exception:
+            ws_gen = sh_guru.add_worksheet(
+                title="Rekap Semester Genap", rows="1000", cols="10"
+            )
+        ws_gen.clear()
+        if not df_rekap_genap.empty:
+            ws_gen.update(
+                [df_rekap_genap.columns.values.tolist()]
+                + df_rekap_genap.values.tolist()
+            )
+    except Exception as e:
+        print(f"Gagal update rekap: {e}")
+
+
 st.title("📊 SIPENSIS: Sistem Presensi Siswa")
 st.markdown("---")
 
@@ -229,8 +324,9 @@ else:
                                 df_upload.columns.values.tolist()
                             ] + df_upload.values.tolist()
                             sheet_siswa.update(data_to_upload)
+                            st.balloons()
                             st.success(
-                                "✅ Data siswa berhasil diperbarui di database "
+                                "🎉 Data siswa berhasil diperbarui di database "
                                 "Anda!"
                             )
                 except Exception as e:
@@ -332,30 +428,34 @@ else:
                                 with st.form("form_presensi"):
                                     status_list = []
                                     for _, row in df_final_siswa.iterrows():
-                                        c1, c2, c3 = st.columns([1, 3, 2])
-                                        with c1:
-                                            st.write(
-                                                f"No. {row.get('No_Absen', '-')}"
-                                            )
-                                        with c2:
-                                            st.write(
-                                                f"**{row.get('Nama_Siswa')}**"
-                                            )
-                                        with c3:
-                                            status = st.selectbox(
-                                                "Status",
-                                                [
-                                                    "Hadir",
-                                                    "Sakit",
-                                                    "Izin",
-                                                    "Alfa",
-                                                ],
-                                                key=(
-                                                    f"status_{selected_sekolah}_{selected_kelas}_"
-                                                    f"{row.get('No_Absen')}_{row.get('Nama_Siswa')}"
-                                                ),
-                                            )
-                                        status_list.append(status)
+                                        # Menggunakan Border Container untuk setiap baris siswa agar lebih rapi
+                                        with st.container(border=True):
+                                            c1, c2, c3 = st.columns([1, 2, 3])
+                                            with c1:
+                                                st.write(
+                                                    f"**No. {row.get('No_Absen', '-')}**"
+                                                )
+                                            with c2:
+                                                st.write(
+                                                    f"**{row.get('Nama_Siswa')}**"
+                                                )
+                                            with c3:
+                                                # Status dalam bentuk Radio Horizontal (Check-box style rapi)
+                                                status = st.radio(
+                                                    "Status",
+                                                    [
+                                                        "Hadir",
+                                                        "Sakit",
+                                                        "Izin",
+                                                        "Alfa",
+                                                    ],
+                                                    horizontal=True,
+                                                    key=(
+                                                        f"status_{selected_sekolah}_{selected_kelas}_"
+                                                        f"{row.get('No_Absen')}_{row.get('Nama_Siswa')}"
+                                                    ),
+                                                )
+                                            status_list.append(status)
 
                                     btn_simpan_presensi = (
                                         st.form_submit_button(
@@ -461,9 +561,16 @@ else:
                                                 sheet_absensi.append_rows(
                                                     rows_to_add
                                                 )
+
+                                                # Otomatis update Rekap Semester di Spreadsheet
+                                                proses_update_rekap_semester(
+                                                    sh_guru
+                                                )
+
+                                                # Efek Balon dan Notifikasi Modern
+                                                st.balloons()
                                                 st.success(
-                                                    "✅ Data presensi harian berhasil "
-                                                    "disimpan ke database!"
+                                                    "🎉 Luar Biasa! Data presensi harian & rekap otomatis berhasil disimpan!"
                                                 )
                     else:
                         st.error(
@@ -471,7 +578,7 @@ else:
                         )
             except Exception as e:
                 st.error(
-                    f"Terjadi kesalahan saat memuat modul presensi: {e}"
+                    f"Terjadi kesalahan saat memproses modul presensi: {e}"
                 )
 
         elif menu == "📈 Rekap Semester":
@@ -480,164 +587,42 @@ else:
                 "Rekapitulasi otomatis S, I, A, dan Hadir berdasarkan data presensi harian."
             )
 
-            try:
-                sheet_absensi = sh_guru.worksheet("Absensi Siswa")
-                data_absensi = sheet_absensi.get_all_records()
-            except Exception:
-                data_absensi = []
+            # Sinkronisasi otomatis saat menu dibuka
+            proses_update_rekap_semester(sh_guru)
 
-            if not data_absensi:
-                st.warning(
-                    "⚠️ Belum ada data presensi harian yang tercatat di tab 'Absensi Siswa'."
-                )
-            else:
-                df_absensi = pd.DataFrame(data_absensi)
+            tab_ganjil, tab_genap = st.tabs(
+                [
+                    "📅 Semester Ganjil (Juli - Des)",
+                    "📅 Semester Genap (Jan - Jun)",
+                ]
+            )
 
-                if (
-                    "Tanggal" in df_absensi.columns
-                    and "Status" in df_absensi.columns
-                ):
-                    df_absensi["Tanggal_DT"] = pd.to_datetime(
-                        df_absensi["Tanggal"], errors="coerce"
-                    )
-                    df_absensi["Bulan"] = df_absensi["Tanggal_DT"].dt.month
+            with tab_ganjil:
+                st.markdown("### Rekap Semester Ganjil")
+                try:
+                    sheet_ganjil = sh_guru.worksheet("Rekap Semester Ganjil")
+                    data_ganjil = sheet_ganjil.get_all_records()
+                    if data_ganjil:
+                        st.dataframe(
+                            pd.DataFrame(data_ganjil),
+                            use_container_width=True,
+                        )
+                    else:
+                        st.info("Belum ada data presensi untuk Semester Ganjil.")
+                except Exception:
+                    st.info("Tab 'Rekap Semester Ganjil' belum tersedia.")
 
-                    # Semester Ganjil: Juli - Desember (Bulan 7-12)
-                    # Semester Genap: Januari - Juni (Bulan 1-6)
-                    df_ganjil = df_absensi[
-                        df_absensi["Bulan"].isin([7, 8, 9, 10, 11, 12])
-                    ]
-                    df_genap = df_absensi[
-                        df_absensi["Bulan"].isin([1, 2, 3, 4, 5, 6])
-                    ]
-
-                    def generate_rekap_df(df_sub):
-                        if df_sub.empty:
-                            return pd.DataFrame(
-                                columns=[
-                                    "Sekolah",
-                                    "Kelas",
-                                    "No_Absen",
-                                    "Nama_Siswa",
-                                    "Hadir",
-                                    "Sakit",
-                                    "Izin",
-                                    "Alfa",
-                                ]
-                            )
-
-                        pivot = pd.pivot_table(
-                            df_sub,
-                            index=[
-                                "Sekolah",
-                                "Kelas",
-                                "No_Absen",
-                                "Nama_Siswa",
-                            ],
-                            columns="Status",
-                            aggfunc="size",
-                            fill_value=0,
-                        ).reset_index()
-
-                        for col in ["Hadir", "Sakit", "Izin", "Alfa"]:
-                            if col not in pivot.columns:
-                                pivot[col] = 0
-
-                        cols_order = [
-                            "Sekolah",
-                            "Kelas",
-                            "No_Absen",
-                            "Nama_Siswa",
-                            "Hadir",
-                            "Sakit",
-                            "Izin",
-                            "Alfa",
-                        ]
-                        existing_cols = [
-                            c for c in cols_order if c in pivot.columns
-                        ]
-                        return pivot[existing_cols]
-
-                    df_rekap_ganjil = generate_rekap_df(df_ganjil)
-                    df_rekap_genap = generate_rekap_df(df_genap)
-
-                    tab_ganjil, tab_genap = st.tabs(
-                        [
-                            "📅 Semester Ganjil (Juli - Des)",
-                            "📅 Semester Genap (Jan - Jun)",
-                        ]
-                    )
-
-                    with tab_ganjil:
-                        st.markdown("### Rekap Semester Ganjil")
-                        if not df_rekap_ganjil.empty:
-                            st.dataframe(
-                                df_rekap_ganjil, use_container_width=True
-                            )
-                            if st.button(
-                                "💾 Simpan/Sinkronkan Rekap Ganjil ke Google Sheets"
-                            ):
-                                with st.spinner("Menyimpan ke Google Sheets..."):
-                                    try:
-                                        ws_g = sh_guru.worksheet(
-                                            "Rekap Semester Ganjil"
-                                        )
-                                    except Exception:
-                                        ws_g = sh_guru.add_worksheet(
-                                            title="Rekap Semester Ganjil",
-                                            rows="1000",
-                                            cols="10",
-                                        )
-                                    ws_g.clear()
-                                    ws_g.update(
-                                        [
-                                            df_rekap_ganjil.columns.values.tolist()
-                                        ]
-                                        + df_rekap_ganjil.values.tolist()
-                                    )
-                                    st.success(
-                                        "✅ Rekap Semester Ganjil berhasil disimpan ke Spreadsheet!"
-                                    )
-                        else:
-                            st.info(
-                                "Belum ada data presensi untuk Semester Ganjil."
-                            )
-
-                    with tab_genap:
-                        st.markdown("### Rekap Semester Genap")
-                        if not df_rekap_genap.empty:
-                            st.dataframe(
-                                df_rekap_genap, use_container_width=True
-                            )
-                            if st.button(
-                                "💾 Simpan/Sinkronkan Rekap Genap ke Google Sheets"
-                            ):
-                                with st.spinner("Menyimpan ke Google Sheets..."):
-                                    try:
-                                        ws_gen = sh_guru.worksheet(
-                                            "Rekap Semester Genap"
-                                        )
-                                    except Exception:
-                                        ws_gen = sh_guru.add_worksheet(
-                                            title="Rekap Semester Genap",
-                                            rows="1000",
-                                            cols="10",
-                                        )
-                                    ws_gen.clear()
-                                    ws_gen.update(
-                                        [
-                                            df_rekap_genap.columns.values.tolist()
-                                        ]
-                                        + df_rekap_genap.values.tolist()
-                                    )
-                                    st.success(
-                                        "✅ Rekap Semester Genap berhasil disimpan ke Spreadsheet!"
-                                    )
-                        else:
-                            st.info(
-                                "Belum ada data presensi untuk Semester Genap."
-                            )
-                else:
-                    st.error(
-                        "❌ Kolom 'Tanggal' atau 'Status' tidak ditemukan pada tab 'Absensi Siswa'."
-                    )
+            with tab_genap:
+                st.markdown("### Rekap Semester Genap")
+                try:
+                    sheet_genap = sh_guru.worksheet("Rekap Semester Genap")
+                    data_genap = sheet_genap.get_all_records()
+                    if data_genap:
+                        st.dataframe(
+                            pd.DataFrame(data_genap),
+                            use_container_width=True,
+                        )
+                    else:
+                        st.info("Belum ada data presensi untuk Semester Genap.")
+                except Exception:
+                    st.info("Tab 'Rekap Semester Genap' belum tersedia.")
