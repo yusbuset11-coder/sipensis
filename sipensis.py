@@ -36,7 +36,50 @@ def load_master_registry():
         return None
 
 
-# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester (Termasuk Alpa & Jumlah_TH)
+# Fungsi untuk Memberikan Border & Format Header Otomatis pada Google Sheets
+def apply_sheet_formatting(ws, num_rows, num_cols):
+    if num_rows < 1 or num_cols < 1:
+        return
+    try:
+        col_letter = gspread.utils.rowcol_to_a1(num_rows, num_cols)
+        cell_range = f"A1:{col_letter}"
+
+        border_format = {
+            "top": {"style": "SOLID", "color": {"red": 0, "green": 0, "blue": 0}},
+            "bottom": {
+                "style": "SOLID",
+                "color": {"red": 0, "green": 0, "blue": 0},
+            },
+            "left": {
+                "style": "SOLID",
+                "color": {"red": 0, "green": 0, "blue": 0},
+            },
+            "right": {
+                "style": "SOLID",
+                "color": {"red": 0, "green": 0, "blue": 0},
+            },
+            "innerHorizontal": {
+                "style": "SOLID",
+                "color": {"red": 0, "green": 0, "blue": 0},
+            },
+            "innerVertical": {
+                "style": "SOLID",
+                "color": {"red": 0, "green": 0, "blue": 0},
+            },
+        }
+
+        header_format = {
+            "textFormat": {"bold": True},
+            "backgroundColor": {"red": 0.9, "green": 0.95, "blue": 1.0},
+        }
+
+        ws.format(cell_range, {"borders": border_format})
+        ws.format(f"A1:{gspread.utils.rowcol_to_a1(1, num_cols)}", header_format)
+    except Exception as e:
+        print(f"Gagal menerapkan format sheet: {e}")
+
+
+# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester
 def proses_update_rekap_semester(sh_guru):
     try:
         sheet_absensi = sh_guru.worksheet("Absensi Siswa")
@@ -57,7 +100,6 @@ def proses_update_rekap_semester(sh_guru):
         )
         df_absensi["Bulan"] = df_absensi["Tanggal_DT"].dt.month
 
-        # Semester Ganjil (Juli - Des), Semester Genap (Jan - Jun)
         df_ganjil = df_absensi[df_absensi["Bulan"].isin([7, 8, 9, 10, 11, 12])]
         df_genap = df_absensi[df_absensi["Bulan"].isin([1, 2, 3, 4, 5, 6])]
 
@@ -90,7 +132,6 @@ def proses_update_rekap_semester(sh_guru):
                 if col not in pivot.columns:
                     pivot[col] = 0
 
-            # Kalkulasi Jumlah Ketidakhadiran (Sakit + Izin + Alpa)
             pivot["Jumlah_TH"] = pivot["Sakit"] + pivot["Izin"] + pivot["Alpa"]
 
             cols_order = [
@@ -120,10 +161,9 @@ def proses_update_rekap_semester(sh_guru):
             )
         ws_g.clear()
         if not df_rekap_ganjil.empty:
-            ws_g.update(
-                [df_rekap_ganjil.columns.values.tolist()]
-                + df_rekap_ganjil.values.tolist()
-            )
+            data_g = [df_rekap_ganjil.columns.values.tolist()] + df_rekap_ganjil.values.tolist()
+            ws_g.update(data_g)
+            apply_sheet_formatting(ws_g, len(data_g), len(df_rekap_ganjil.columns))
 
         # Update Sheet Genap
         try:
@@ -134,15 +174,14 @@ def proses_update_rekap_semester(sh_guru):
             )
         ws_gen.clear()
         if not df_rekap_genap.empty:
-            ws_gen.update(
-                [df_rekap_genap.columns.values.tolist()]
-                + df_rekap_genap.values.tolist()
-            )
+            data_gen = [df_rekap_genap.columns.values.tolist()] + df_rekap_genap.values.tolist()
+            ws_gen.update(data_gen)
+            apply_sheet_formatting(ws_gen, len(data_gen), len(df_rekap_genap.columns))
     except Exception as e:
         print(f"Gagal update rekap: {e}")
 
 
-st.title("📊 SIPENSIS: Sistem Presensi Siswa")
+st.title("📊 **SIPENSIS: Sistem Presensi Siswa**")
 st.markdown("---")
 
 # Inisialisasi Session State untuk Login Guru
@@ -153,7 +192,7 @@ if "logged_in" not in st.session_state:
 
 # --- 1. HALAMAN LOGIN / VERIFIKASI GURU ---
 if not st.session_state.logged_in:
-    st.subheader("🔐 Verifikasi Akun Guru")
+    st.subheader("🔐 **Verifikasi Akun Guru**")
     st.write(
         "Masukkan **Email** terdaftar atau **Token Unik** Anda untuk masuk ke "
         "sistem database pribadi Anda."
@@ -161,12 +200,12 @@ if not st.session_state.logged_in:
 
     with st.form("form_login"):
         input_identifier = st.text_input(
-            "Email / Token Unik",
+            "**Email / Token Unik**",
             placeholder=(
                 "Contoh: yustinussetyanta08@dinas.belajar.id atau TOKEN300869"
             ),
         )
-        btn_login = st.form_submit_button("🚀 Masuk ke Aplikasi")
+        btn_login = st.form_submit_button("🚀 **Masuk ke Aplikasi**")
 
         if btn_login:
             if input_identifier:
@@ -234,7 +273,7 @@ if not st.session_state.logged_in:
 else:
     # --- 2. APLIKASI UTAMA SETELAH LOGIN BERHASIL ---
     st.sidebar.success(f"👤 **{st.session_state.guru_nama}**")
-    if st.sidebar.button("🚪 Keluar / Logout"):
+    if st.sidebar.button("🚪 **Keluar / Logout**"):
         st.session_state.logged_in = False
         st.session_state.guru_nama = ""
         st.session_state.spreadsheet_id = ""
@@ -259,7 +298,7 @@ else:
         )
     else:
         menu = st.sidebar.selectbox(
-            "Pilih Menu SIPENSIS",
+            "**Pilih Menu SIPENSIS**",
             [
                 "🏠 Beranda",
                 "📋 Input Data Siswa",
@@ -270,7 +309,7 @@ else:
 
         if menu == "🏠 Beranda":
             st.subheader(
-                f"Selamat Datang, {st.session_state.guru_nama} di Modul SIPENSIS"
+                f"Selamat Datang, **{st.session_state.guru_nama}** di Modul SIPENSIS"
             )
             st.write(
                 "Sistem Presensi Siswa mandiri yang terhubung ke database Google "
@@ -282,13 +321,13 @@ else:
             )
 
         elif menu == "📋 Input Data Siswa":
-            st.subheader("📁 Upload & Download Master Data Siswa (Excel)")
+            st.subheader("📁 **Upload & Download Master Data Siswa (Excel)**")
             st.write(
                 "Kelola data siswa dari berbagai sekolah dan kelas secara "
                 "massal menggunakan file Excel."
             )
 
-            st.markdown("### 1️⃣ Unduh Template Excel")
+            st.markdown("### **1️⃣ Unduh Template Excel**")
             df_template = pd.DataFrame(
                 columns=["Sekolah", "Kelas", "No_Absen", "Nama_Siswa"]
             )
@@ -307,7 +346,7 @@ else:
             excel_data = output.getvalue()
 
             st.download_button(
-                label="📥 Download Template Excel Siswa",
+                label="📥 **Download Template Excel Siswa**",
                 data=excel_data,
                 file_name="Template_Data_Siswa_SIPENSIS.xlsx",
                 mime=(
@@ -316,9 +355,9 @@ else:
             )
 
             st.markdown("---")
-            st.markdown("### 2️⃣ Unggah File Excel Data Siswa")
+            st.markdown("### **2️⃣ Unggah File Excel Data Siswa**")
             uploaded_file = st.file_uploader(
-                "Pilih file Excel (.xlsx) yang sudah diisi:", type=["xlsx"]
+                "**Pilih file Excel (.xlsx) yang sudah diisi:**", type=["xlsx"]
             )
 
             if uploaded_file is not None:
@@ -326,9 +365,17 @@ else:
                     df_upload = pd.read_excel(uploaded_file)
                     st.success("File Excel berhasil diunggah! Pratinjau data:")
                     with st.container(border=True):
-                        st.dataframe(df_upload, use_container_width=True)
+                        st.dataframe(
+                            df_upload,
+                            column_config={
+                                "No_Absen": st.column_config.NumberColumn(
+                                    "No. Absen", width="small"
+                                )
+                            },
+                            use_container_width=True,
+                        )
 
-                    if st.button("🚀 Sinkronkan & Simpan ke Spreadsheet Anda"):
+                    if st.button("🚀 **Sinkronkan & Simpan ke Spreadsheet Anda**"):
                         with st.spinner("Menyimpan ke Google Sheets..."):
                             sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
                             sheet_siswa.clear()
@@ -336,6 +383,11 @@ else:
                                 df_upload.columns.values.tolist()
                             ] + df_upload.values.tolist()
                             sheet_siswa.update(data_to_upload)
+                            apply_sheet_formatting(
+                                sheet_siswa,
+                                len(data_to_upload),
+                                len(df_upload.columns),
+                            )
                             st.balloons()
                             st.success(
                                 "🎉 Data siswa berhasil diperbarui di database "
@@ -345,14 +397,20 @@ else:
                     st.error(f"Terjadi kesalahan saat memproses file: {e}")
 
             st.markdown("---")
-            st.subheader("📊 Data Siswa di Spreadsheet Anda Saat Ini")
+            st.subheader("📊 **Data Siswa di Spreadsheet Anda Saat Ini**")
             try:
                 sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
                 data_siswa = sheet_siswa.get_all_records()
                 if data_siswa:
                     with st.container(border=True):
                         st.dataframe(
-                            pd.DataFrame(data_siswa), use_container_width=True
+                            pd.DataFrame(data_siswa),
+                            column_config={
+                                "No_Absen": st.column_config.NumberColumn(
+                                    "No. Absen", width="small"
+                                )
+                            },
+                            use_container_width=True,
                         )
                 else:
                     st.info("Belum ada data siswa di database Anda.")
@@ -360,7 +418,7 @@ else:
                 st.error(f"Gagal memuat data: {e}")
 
         elif menu == "📝 Input Presensi Harian":
-            st.subheader("📝 Pencatatan Presensi Harian")
+            st.subheader("📝 **Pencatatan Presensi Harian**")
             st.write(
                 "Pilih Sekolah, Kelas, dan masukkan Mata Pelajaran sebelum melakukan pencatatan kehadiran."
             )
@@ -390,7 +448,7 @@ else:
                             col_a, col_b = st.columns(2)
                             with col_a:
                                 selected_sekolah = st.selectbox(
-                                    "Pilih Sekolah", list_sekolah
+                                    "**Pilih Sekolah**", list_sekolah
                                 )
 
                             df_filtered_sekolah = df_siswa[
@@ -404,20 +462,20 @@ else:
                             )
                             with col_b:
                                 selected_kelas = st.selectbox(
-                                    "Pilih Kelas", list_kelas
+                                    "**Pilih Kelas**", list_kelas
                                 )
 
                             col_c, col_d = st.columns(2)
                             with col_c:
                                 selected_mapel = st.text_input(
-                                    "Mata Pelajaran (Mapel)",
+                                    "**Mata Pelajaran (Mapel)**",
                                     placeholder=(
                                         "Contoh: Pemrograman Berorientasi Objek"
                                     ),
                                 )
                             with col_d:
                                 pilih_tanggal = st.date_input(
-                                    "Tanggal Presensi", datetime.today()
+                                    "**Tanggal Presensi**", datetime.today()
                                 )
 
                             df_final_siswa = df_filtered_sekolah[
@@ -431,8 +489,8 @@ else:
                             else:
                                 st.markdown("---")
                                 st.markdown(
-                                    f"### Daftar Siswa: {selected_sekolah} — Kelas {selected_kelas}"
-                                    f" ({selected_mapel if selected_mapel else 'Mapel Belum Diisi'})"
+                                    f"### **Daftar Siswa: {selected_sekolah} — Kelas {selected_kelas}**"
+                                    f" *({selected_mapel if selected_mapel else 'Mapel Belum Diisi'})*"
                                 )
                                 st.write(
                                     "Tentukan status kehadiran masing-masing siswa di bawah ini:"
@@ -452,7 +510,6 @@ else:
                                                     f"**{row.get('Nama_Siswa')}**"
                                                 )
                                             with c3:
-                                                # Status menggunakan 'Alpa'
                                                 status = st.radio(
                                                     "Status",
                                                     [
@@ -471,7 +528,7 @@ else:
 
                                     btn_simpan_presensi = (
                                         st.form_submit_button(
-                                            "💾 Simpan Presensi Harian"
+                                            "💾 **Simpan Presensi Harian**"
                                         )
                                     )
 
@@ -513,6 +570,9 @@ else:
                                                             cols="10",
                                                         )
                                                     )
+
+                                                existing_data = sheet_absensi.get_all_values()
+                                                if not existing_data:
                                                     sheet_absensi.append_row(
                                                         [
                                                             "Tanggal",
@@ -573,6 +633,12 @@ else:
                                                 sheet_absensi.append_rows(
                                                     rows_to_add
                                                 )
+                                                all_absensi_data = sheet_absensi.get_all_values()
+                                                apply_sheet_formatting(
+                                                    sheet_absensi,
+                                                    len(all_absensi_data),
+                                                    7,
+                                                )
 
                                                 # Otomatis update Rekap Semester di Spreadsheet
                                                 proses_update_rekap_semester(
@@ -593,7 +659,7 @@ else:
                 )
 
         elif menu == "📈 Rekap Semester":
-            st.subheader("📈 Rekapitulasi Ketidakhadiran Semester")
+            st.subheader("📈 **Rekapitulasi Ketidakhadiran Semester**")
             st.write(
                 "Rekapitulasi otomatis Hadir, Sakit, Izin, Alpa, dan Jumlah TH berdasarkan data presensi harian."
             )
@@ -603,8 +669,8 @@ else:
 
             tab_ganjil, tab_genap = st.tabs(
                 [
-                    "📅 Semester Ganjil (Juli - Des)",
-                    "📅 Semester Genap (Jan - Jun)",
+                    "📅 **Semester Ganjil (Juli - Des)**",
+                    "📅 **Semester Genap (Jan - Jun)**",
                 ]
             )
 
@@ -620,7 +686,7 @@ else:
 
                     # Panel Filter Interaktif
                     with st.container(border=True):
-                        st.markdown("#### 🔍 Filter Data Rekapitulasi")
+                        st.markdown("#### **🔍 Filter Data Rekapitulasi**")
                         col_f1, col_f2, col_f3 = st.columns(3)
 
                         schools = (
@@ -629,7 +695,7 @@ else:
                             else []
                         )
                         sel_school = col_f1.selectbox(
-                            "🏫 Pilih Sekolah",
+                            "**🏫 Pilih Sekolah**",
                             ["Semua Sekolah"] + schools,
                             key=f"sch_{nama_sheet}",
                         )
@@ -651,7 +717,7 @@ else:
                                 else []
                             )
                         sel_class = col_f2.selectbox(
-                            "📚 Pilih Kelas",
+                            "**📚 Pilih Kelas**",
                             ["Semua Kelas"] + classes,
                             key=f"cls_{nama_sheet}",
                         )
@@ -672,7 +738,7 @@ else:
                             else []
                         )
                         sel_mapel = col_f3.selectbox(
-                            "📖 Pilih Mata Pelajaran",
+                            "**📖 Pilih Mata Pelajaran**",
                             ["Semua Mapel"] + mapels,
                             key=f"mpl_{nama_sheet}",
                         )
@@ -688,7 +754,31 @@ else:
 
                     st.markdown("---")
                     with st.container(border=True):
-                        st.dataframe(df_final, use_container_width=True)
+                        st.dataframe(
+                            df_final,
+                            column_config={
+                                "No_Absen": st.column_config.NumberColumn(
+                                    "No. Absen", width="small"
+                                )
+                            },
+                            use_container_width=True,
+                        )
+
+                    # Tombol Unduh Rekap dalam Format Excel
+                    output_rekap = io.BytesIO()
+                    with pd.ExcelWriter(output_rekap, engine="openpyxl") as writer:
+                        df_final.to_excel(writer, index=False, sheet_name="Rekap")
+                    excel_rekap_data = output_rekap.getvalue()
+
+                    st.download_button(
+                        label=f"📥 **Download {nama_sheet} (Excel)**",
+                        data=excel_rekap_data,
+                        file_name=f"Rekap_{nama_sheet.replace(' ', '_')}.xlsx",
+                        mime=(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        ),
+                        key=f"dl_btn_{nama_sheet}",
+                    )
 
                 except Exception:
                     st.info(
@@ -696,9 +786,9 @@ else:
                     )
 
             with tab_ganjil:
-                st.markdown("### Rekap Semester Ganjil")
+                st.markdown("### **Rekap Semester Ganjil**")
                 tampilkan_rekap_filter("Rekap Semester Ganjil")
 
             with tab_genap:
-                st.markdown("### Rekap Semester Genap")
+                st.markdown("### **Rekap Semester Genap**")
                 tampilkan_rekap_filter("Rekap Semester Genap")
