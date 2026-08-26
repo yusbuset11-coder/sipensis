@@ -1,0 +1,450 @@
+import io
+from datetime import datetime
+import gspread
+import pandas as pd
+import streamlit as st
+from google.oauth2.service_account import Credentials
+
+# Konfigurasi Halaman
+st.set_page_config(
+    page_title="SIPENSIS - Sistem Presensi Siswa", page_icon="📊", layout="wide"
+)
+
+# ID Master Registry Anda (diambil dari spreadsheet pusat)
+MASTER_REGISTRY_ID = "1mgN63xzrLt_5b9-GBw8dlWYP3RRgNdagUiTurFZdgg"
+
+
+def get_gspread_client():
+    scope = [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive",
+    ]
+    creds_dict = dict(st.secrets["gcp_service_account"])
+    print("👉 EMAIL SERVICE ACCOUNT YANG AKTIF:", creds_dict.get("client_email"))
+
+    creds = Credentials.from_service_account_info(creds_dict, scopes=scope)
+    return gspread.authorize(creds)
+
+
+@st.cache_resource
+def load_master_registry():
+    try:
+        client = get_gspread_client()
+        sh = client.open("DATABASE_MASTER_REGISTRY")
+        worksheet = sh.worksheet("DATABASE_MASTER_REGISTRY")
+        return worksheet.get_all_records()
+    except Exception as e:
+        print(f"❌ ERROR GSPREAD DETAIL: {e}")
+        return None
+
+
+st.title("📊 SIPENSIS: Sistem Presensi Siswa")
+st.markdown("---")
+
+# Inisialisasi Session State untuk Login Guru
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+    st.session_state.guru_nama = ""
+    st.session_state.spreadsheet_id = ""
+
+# --- 1. HALAMAN LOGIN / VERIFIKASI GURU ---
+if not st.session_state.logged_in:
+    st.subheader("🔐 Verifikasi Akun Guru")
+    st.write(
+        "Masukkan **Email** terdaftar atau **Token Unik** Anda untuk masuk ke"
+        " sistem database pribadi Anda."
+    )
+
+    with st.form("form_login"):
+        input_identifier = st.text_input(
+            "Email / Token Unik",
+            placeholder=(
+                "Contoh: yustinussetyanta08@dinas.belajar.id atau TOKEN300869"
+            ),
+        )
+        btn_login = st.form_submit_button("🚀 Masuk ke Aplikasi")
+
+        if btn_login:
+            if input_identifier:
+                with st.spinner("Memeriksa data registrasi..."):
+                    registry_data = load_master_registry()
+
+                    if registry_data is not None:
+                        found = False
+                        for row in registry_data:
+                            match_email = (
+                                str(row.get("Email", "")).strip().lower()
+                                == input_identifier.strip().lower()
+                            )
+                            match_token = (
+                                str(row.get("Token_Unik", "")).strip()
+                                == input_identifier.strip()
+                            )
+                            is_active = (
+                                str(row.get("Status", "")).strip().upper()
+                                == "AKTIF"
+                            )
+
+                            if (match_email or match_token) and is_active:
+                                st.session_state.logged_in = True
+                                st.session_state.guru_nama = row.get(
+                                    "Nama_Guru", "Guru"
+                                )
+                                st.session_state.spreadsheet_id = str(
+                                    row.get("Spreadsheet_ID_Guru", "")
+                                ).strip()
+                                found = True
+                                break
+
+                        if found:
+                            if (
+                                not st.session_state.spreadsheet_id
+                                or st.session_state.spreadsheet_id
+                                == "(Kosongkan dulu)"
+                            ):
+                                st.warning(
+                                    "⚠️ Akun Anda aktif, namun"
+                                    " `Spreadsheet_ID_Guru` di Master Registry"
+                                    " masih kosong."
+                                )
+                                st.session_state.logged_in = False
+                            else:
+                                st.success(
+                                    "Login Berhasil! Selamat datang, Pendidik"
+                                    " Hebat."
+                                )
+                                st.rerun()
+                        else:
+                            st.error(
+                                "❌ Email/Token tidak ditemukan atau status"
+                                " akun tidak AKTIF."
+                            )
+                    else:
+                        st.error(
+                            "❌ Gagal terhubung ke Google Spreadsheet Master"
+                            " Registry. Periksa apakah file ID sudah benar"
+                            " atau ada error koneksi."
+                        )
+            else:
+                st.warning("Mohon masukkan Email atau Token Unik Anda.")
+
+else:
+    # --- 2. APLIKASI UTAMA SETELAH LOGIN BERHASIL ---
+    st.sidebar.success(f"👤 **{st.session_state.guru_nama}**")
+    if st.sidebar.button("🚪 Keluar / Logout"):
+        st.session_state.logged_in = False
+        st.session_state.guru_nama = ""
+        st.session_state.spreadsheet_id = ""
+        st.rerun()
+
+    # Koneksi dinamis ke Database milik guru yang sedang login
+    @st.cache_resource
+    def load_guru_database(sheet_id):
+        try:
+            client = get_gspread_client()
+            return client.open_by_key(sheet_id)
+        except Exception as e:
+            return None
+
+    sh_guru = load_guru_database(st.session_state.spreadsheet_id)
+
+    if sh_guru is None:
+        st.error(
+            "Gagal terhubung ke Database Guru Anda. Periksa kembali ID"
+            " Spreadsheet di Master Registry."
+        )
+    else:
+        # Sidebar Navigasi Menu SIPENSIS
+        menu = st.sidebar.selectbox(
+            "Pilih Menu SIPENSIS",
+            [
+                "🏠 Beranda",
+                "📋 Input Data Siswa",
+                "📝 Input Presensi Harian",
+                "📈 Rekap Semester",
+            ],
+        )
+
+        if menu == "🏠 Beranda":
+            st.subheader(
+                f"Selamat Datang, {st.session_state.guru_nama} di Modul SIPENSIS"
+            )
+            st.write(
+                "Sistem Presensi Siswa mandiri yang terhubung ke database Google"
+                " Sheets pribadi Anda."
+            )
+            daftar_sheet = [ws.title for ws in sh_guru.worksheets()]
+            st.info(
+                f"📑 **Tab Database Anda yang Aktif:** {', '.join(daftar_sheet)}"
+            )
+
+        elif menu == "📋 Input Data Siswa":
+            st.subheader("📁 Upload & Download Master Data Siswa (Excel)")
+            st.write(
+                "Kelola data siswa dari berbagai sekolah dan kelas secara"
+                " massal menggunakan file Excel."
+            )
+
+            # 1. Unduh Template
+            st.markdown("### 1️⃣ Unduh Template Excel")
+            df_template = pd.DataFrame(
+                columns=["Sekolah", "Kelas", "No_Absen", "Nama_Siswa"]
+            )
+            df_template.loc[0] = [
+                "SMK Negeri 2 Bangkalan",
+                "X PPLG 1",
+                1,
+                "Budi Santoso",
+            ]
+
+            output = io.BytesIO()
+            with pd.ExcelWriter(output, engine="openpyxl") as writer:
+                df_template.to_excel(
+                    writer, index=False, sheet_name="Data Kelas-Siswa"
+                )
+            excel_data = output.getvalue()
+
+            st.download_button(
+                label="📥 Download Template Excel Siswa",
+                data=excel_data,
+                file_name="Template_Data_Siswa_SIPENSIS.xlsx",
+                mime=(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ),
+            )
+
+            st.markdown("---")
+
+            # 2. Upload File Excel
+            st.markdown("### 2️⃣ Unggah File Excel Data Siswa")
+            uploaded_file = st.file_uploader(
+                "Pilih file Excel (.xlsx) yang sudah diisi:", type=["xlsx"]
+            )
+
+            if uploaded_file is not None:
+                try:
+                    df_upload = pd.read_excel(uploaded_file)
+                    st.success("File Excel berhasil diunggah! Pratinjau data:")
+                    st.dataframe(df_upload, use_container_width=True)
+
+                    if st.button("🚀 Sinkronkan & Simpan ke Spreadsheet Anda"):
+                        with st.spinner("Menyimpan ke Google Sheets..."):
+                            sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
+                            sheet_siswa.clear()
+                            data_to_upload = [
+                                df_upload.columns.values.tolist()
+                            ] + df_upload.values.tolist()
+                            sheet_siswa.update(data_to_upload)
+                            st.success(
+                                "✅ Data siswa berhasil diperbarui di database"
+                                " Anda!"
+                            )
+                except Exception as e:
+                    st.error(
+                        f"Terjadi kesalahan saat memproses file: {e}"
+                    )
+
+            st.markdown("---")
+            st.subheader("📊 Data Siswa di Spreadsheet Anda Saat Ini")
+            try:
+                sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
+                data_siswa = sheet_siswa.get_all_records()
+                if data_siswa:
+                    st.dataframe(
+                        pd.DataFrame(data_siswa), use_container_width=True
+                    )
+                else:
+                    st.info("Belum ada data siswa di database Anda.")
+            except Exception as e:
+                st.error(f"Gagal memuat data: {e}")
+
+        elif menu == "📝 Input Presensi Harian":
+            st.subheader("📝 Pencatatan Presensi Harian")
+            st.write(
+                "Pilih Sekolah, Kelas, dan masukkan Mata Pelajaran sebelum melakukan pencatatan kehadiran."
+            )
+
+            try:
+                sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
+                data_siswa = sheet_siswa.get_all_records()
+
+                if not data_siswa:
+                    st.warning(
+                        "⚠️ Belum ada data siswa. Harap isi menu 'Input Data"
+                        " Siswa' terlebih dahulu."
+                    )
+                else:
+                    df_siswa = pd.DataFrame(data_siswa)
+                    required_cols = ['Sekolah', 'Kelas', 'Nama_Siswa']
+
+                    if all(col in df_siswa.columns for col in required_cols):
+                        
+                        # --- 1. FILTER SEKOLAH ---
+                        list_sekolah = df_siswa['Sekolah'].dropna().unique().tolist()
+                        if not list_sekolah:
+                            st.warning("⚠️ Kolom 'Sekolah' pada data siswa masih kosong.")
+                        else:
+                            col_a, col_b = st.columns(2)
+                            with col_a:
+                                selected_sekolah = st.selectbox("Pilih Sekolah", list_sekolah)
+                            
+                            # --- 2. FILTER KELAS BERDASARKAN SEKOLAH ---
+                            df_filtered_sekolah = df_siswa[df_siswa['Sekolah'] == selected_sekolah]
+                            list_kelas = df_filtered_sekolah['Kelas'].dropna().unique().tolist()
+                            with col_b:
+                                selected_kelas = st.selectbox("Pilih Kelas", list_kelas)
+
+                            col_c, col_d = st.columns(2)
+                            with col_c:
+                                # --- 3. INPUT MATA PELAJARAN ---
+                                selected_mapel = st.text_input(
+                                    "Mata Pelajaran (Mapel)", 
+                                    placeholder="Contoh: Pemrograman Berorientasi Objek"
+                                )
+                            with col_d:
+                                # --- 4. TANGGAL PRESENSI ---
+                                pilih_tanggal = st.date_input(
+                                    "Tanggal Presensi", datetime.today()
+                                )
+
+                            df_final_siswa = df_filtered_sekolah[df_filtered_sekolah['Kelas'] == selected_kelas]
+
+                            if df_final_siswa.empty:
+                                st.info("Tidak ada siswa pada kombinasi Sekolah dan Kelas tersebut.")
+                            else:
+                                st.markdown("---")
+                                st.markdown(
+                                    f"### Daftar Siswa: {selected_sekolah} — Kelas {selected_kelas}"
+                                    f" ({selected_mapel if selected_mapel else 'Mapel Belum Diisi'})"
+                                )
+                                st.write("Tentukan status kehadiran masing-masing siswa di bawah ini:")
+
+                                with st.form("form_presensi"):
+                                    status_list = []
+                                    for idx, row in df_final_siswa.iterrows():
+                                        c1, c2, c3 = st.columns([1, 3, 2])
+                                        with c1:
+                                            st.write(
+                                                f"No. {row.get('No_Absen', '-')}"
+                                            )
+                                        with c2:
+                                            st.write(f"**{row.get('Nama_Siswa')}**")
+                                        with c3:
+                                            status = st.selectbox(
+                                                "Status",
+                                                ["Hadir", "Sakit", "Izin", "Alfa"],
+                                                key=f"status_{selected_sekolah}_{selected_kelas}_{row.get('No_Absen')}_{row.get('Nama_Siswa')}",
+                                            )
+                                        status_list.append(status)
+
+                                    btn_simpan_presensi = st.form_submit_button(
+                                        "💾 Simpan Presensi Harian"
+                                    )
+
+                                    if btn_simpan_presensi:
+                                        if not selected_mapel:
+                                            st.error("⚠️ Mohon isi Nama Mata Pelajaran terlebih dahulu!")
+                                        else:
+                                            with st.spinner("Menyimpan data presensi..."):
+                                                df_final_siswa = df_final_siswa.copy()
+                                                df_final_siswa["Tanggal"] = str(pilih_tanggal)
+                                                df_final_siswa["Mapel"] = selected_mapel
+                                                df_final_siswa["Status"] = status_list
+
+                                                try:
+                                                    sheet_absensi = (
+                                                        sh_guru.worksheet("Absensi Siswa")
+                                                    )
+                                                except Exception:
+                                                    # Jika tab belum ada, buat otomatis
+                                                    sheet_absensi = sh_guru.add_worksheet(
+                                                        title="Absensi Siswa",
+                                                        rows="1000",
+                                                        cols="10",
+                                                    )
+                                                    sheet_absensi.append_row(
+                                                        [
+                                                            "Tanggal",
+                                                            "Sekolah",
+                                                            "Kelas",
+                                                            "Mapel",
+                                                            "No_Absen",
+                                                            "Nama_Siswa",
+                                                            "Status",
+                                                        ]
+                                                    )
+
+                                                rows_to_add = []
+                                                for _, r in df_final_siswa.iterrows():
+                                                    rows_to_add.append(
+                                                        [
+                                                            str(r.get("Tanggal", "")),
+                                                            str(r.get("Sekolah", "")),
+                                                            str(r.get("Kelas", "")),
+                                                            str(r.get("Mapel", "")),
+                                                            str(r.get("No_Absen", "")),
+                                                            str(r.get("Nama_Siswa", "")),
+                                                            str(r.get("Status", "")),
+                                                        ]
+                                                    )
+
+                                                sheet_absensi.append_rows(rows_to_add)
+                                                st.success(
+                                                    "✅ Data presensi harian berhasil"
+                                                    " disimpan ke database!"
+                                                )
+                    else:
+                        st.error(
+                            "❌ Format kolom pada tab 'Data Kelas-Siswa' tidak sesuai. Pastikan ada kolom: Sekolah, Kelas, Nama_Siswa."
+                        )
+            except Exception as e:
+                st.error(
+                    f"Terjadi kesalahan saat memuat modul presensi: {e}"
+                )
+
+        elif menu == "📈 Rekap Semester":
+            st.subheader("📈 Rekapitulasi Ketidakhadiran Semester")
+            st.write(
+                "Rekapitulasi otomatis S, I, A untuk semester ganjil dan"
+                " genap."
+            )
+
+            tab_ganjil, tab_genap = st.tabs(
+                ["📅 Semester Ganjil", "📅 Semester Genap"]
+            )
+
+            with tab_ganjil:
+                st.markdown("### Rekap Semester Ganjil")
+                try:
+                    sheet_ganjil = sh_guru.worksheet("Rekap Semester Ganjil")
+                    data_ganjil = sheet_ganjil.get_all_records()
+                    if data_ganjil:
+                        st.dataframe(
+                            pd.DataFrame(data_ganjil),
+                            use_container_width=True,
+                        )
+                    else:
+                        st.info("Belum ada data rekap semester ganjil.")
+                except Exception:
+                    st.info(
+                        "Tab 'Rekap Semester Ganjil' belum tersedia di"
+                        " Spreadsheet Anda."
+                    )
+
+            with tab_genap:
+                st.markdown("### Rekap Semester Genap")
+                try:
+                    sheet_genap = sh_guru.worksheet("Rekap Semester Genap")
+                    data_genap = sheet_genap.get_all_records()
+                    if data_genap:
+                        st.dataframe(
+                            pd.DataFrame(data_genap),
+                            use_container_width=True,
+                        )
+                    else:
+                        st.info("Belum ada data rekap semester genap.")
+                except Exception:
+                    st.info(
+                        "Tab 'Rekap Semester Genap' belum tersedia di"
+                        " Spreadsheet Anda."
+                    )
