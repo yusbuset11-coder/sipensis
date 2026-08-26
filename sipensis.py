@@ -1,5 +1,5 @@
-import io
 from datetime import datetime
+import io
 import gspread
 import pandas as pd
 import streamlit as st
@@ -51,8 +51,8 @@ if "logged_in" not in st.session_state:
 if not st.session_state.logged_in:
     st.subheader("🔐 Verifikasi Akun Guru")
     st.write(
-        "Masukkan **Email** terdaftar atau **Token Unik** Anda untuk masuk ke"
-        " sistem database pribadi Anda."
+        "Masukkan **Email** terdaftar atau **Token Unik** Anda untuk masuk ke "
+        "sistem database pribadi Anda."
     )
 
     with st.form("form_login"):
@@ -103,27 +103,27 @@ if not st.session_state.logged_in:
                                 == "(Kosongkan dulu)"
                             ):
                                 st.warning(
-                                    "⚠️ Akun Anda aktif, namun"
-                                    " `Spreadsheet_ID_Guru` di Master Registry"
-                                    " masih kosong."
+                                    "⚠️ Akun Anda aktif, namun "
+                                    "`Spreadsheet_ID_Guru` di Master Registry "
+                                    "masih kosong."
                                 )
                                 st.session_state.logged_in = False
                             else:
                                 st.success(
-                                    "Login Berhasil! Selamat datang, Pendidik"
-                                    " Hebat."
+                                    "Login Berhasil! Selamat datang, Pendidik "
+                                    "Hebat."
                                 )
                                 st.rerun()
                         else:
                             st.error(
-                                "❌ Email/Token tidak ditemukan atau status"
-                                " akun tidak AKTIF."
+                                "❌ Email/Token tidak ditemukan atau status "
+                                "akun tidak AKTIF."
                             )
                     else:
                         st.error(
-                            "❌ Gagal terhubung ke Google Spreadsheet Master"
-                            " Registry. Periksa apakah file ID sudah benar"
-                            " atau ada error koneksi."
+                            "❌ Gagal terhubung ke Google Spreadsheet Master "
+                            "Registry. Periksa apakah file ID sudah benar "
+                            "atau ada error koneksi."
                         )
             else:
                 st.warning("Mohon masukkan Email atau Token Unik Anda.")
@@ -143,15 +143,15 @@ else:
         try:
             client = get_gspread_client()
             return client.open_by_key(sheet_id)
-        except Exception as e:
+        except Exception:
             return None
 
     sh_guru = load_guru_database(st.session_state.spreadsheet_id)
 
     if sh_guru is None:
         st.error(
-            "Gagal terhubung ke Database Guru Anda. Periksa kembali ID"
-            " Spreadsheet di Master Registry."
+            "Gagal terhubung ke Database Guru Anda. Periksa kembali ID "
+            "Spreadsheet di Master Registry."
         )
     else:
         # Sidebar Navigasi Menu SIPENSIS
@@ -170,8 +170,8 @@ else:
                 f"Selamat Datang, {st.session_state.guru_nama} di Modul SIPENSIS"
             )
             st.write(
-                "Sistem Presensi Siswa mandiri yang terhubung ke database Google"
-                " Sheets pribadi Anda."
+                "Sistem Presensi Siswa mandiri yang terhubung ke database Google "
+                "Sheets pribadi Anda."
             )
             daftar_sheet = [ws.title for ws in sh_guru.worksheets()]
             st.info(
@@ -181,8 +181,8 @@ else:
         elif menu == "📋 Input Data Siswa":
             st.subheader("📁 Upload & Download Master Data Siswa (Excel)")
             st.write(
-                "Kelola data siswa dari berbagai sekolah dan kelas secara"
-                " massal menggunakan file Excel."
+                "Kelola data siswa dari berbagai sekolah dan kelas secara "
+                "massal menggunakan file Excel."
             )
 
             # 1. Unduh Template
@@ -236,8 +236,8 @@ else:
                             ] + df_upload.values.tolist()
                             sheet_siswa.update(data_to_upload)
                             st.success(
-                                "✅ Data siswa berhasil diperbarui di database"
-                                " Anda!"
+                                "✅ Data siswa berhasil diperbarui di database "
+                                "Anda!"
                             )
                 except Exception as e:
                     st.error(
@@ -270,36 +270,53 @@ else:
 
                 if not data_siswa:
                     st.warning(
-                        "⚠️ Belum ada data siswa. Harap isi menu 'Input Data"
-                        " Siswa' terlebih dahulu."
+                        "⚠️ Belum ada data siswa. Harap isi menu 'Input Data "
+                        "Siswa' terlebih dahulu."
                     )
                 else:
                     df_siswa = pd.DataFrame(data_siswa)
-                    required_cols = ['Sekolah', 'Kelas', 'Nama_Siswa']
+                    required_cols = ["Sekolah", "Kelas", "Nama_Siswa"]
 
                     if all(col in df_siswa.columns for col in required_cols):
-                        
+
                         # --- 1. FILTER SEKOLAH ---
-                        list_sekolah = df_siswa['Sekolah'].dropna().unique().tolist()
+                        list_sekolah = (
+                            df_siswa["Sekolah"].dropna().unique().tolist()
+                        )
                         if not list_sekolah:
-                            st.warning("⚠️ Kolom 'Sekolah' pada data siswa masih kosong.")
+                            st.warning(
+                                "⚠️ Kolom 'Sekolah' pada data siswa masih kosong."
+                            )
                         else:
                             col_a, col_b = st.columns(2)
                             with col_a:
-                                selected_sekolah = st.selectbox("Pilih Sekolah", list_sekolah)
-                            
+                                selected_sekolah = st.selectbox(
+                                    "Pilih Sekolah", list_sekolah
+                                )
+
                             # --- 2. FILTER KELAS BERDASARKAN SEKOLAH ---
-                            df_filtered_sekolah = df_siswa[df_siswa['Sekolah'] == selected_sekolah]
-                            list_kelas = df_filtered_sekolah['Kelas'].dropna().unique().tolist()
+                            df_filtered_sekolah = df_siswa[
+                                df_siswa["Sekolah"] == selected_sekolah
+                            ]
+                            list_kelas = (
+                                df_filtered_sekolah["Kelas"]
+                                .dropna()
+                                .unique()
+                                .tolist()
+                            )
                             with col_b:
-                                selected_kelas = st.selectbox("Pilih Kelas", list_kelas)
+                                selected_kelas = st.selectbox(
+                                    "Pilih Kelas", list_kelas
+                                )
 
                             col_c, col_d = st.columns(2)
                             with col_c:
                                 # --- 3. INPUT MATA PELAJARAN ---
                                 selected_mapel = st.text_input(
-                                    "Mata Pelajaran (Mapel)", 
-                                    placeholder="Contoh: Pemrograman Berorientasi Objek"
+                                    "Mata Pelajaran (Mapel)",
+                                    placeholder=(
+                                        "Contoh: Pemrograman Berorientasi Objek"
+                                    ),
                                 )
                             with col_d:
                                 # --- 4. TANGGAL PRESENSI ---
@@ -307,60 +324,96 @@ else:
                                     "Tanggal Presensi", datetime.today()
                                 )
 
-                            df_final_siswa = df_filtered_sekolah[df_filtered_sekolah['Kelas'] == selected_kelas]
+                            df_final_siswa = df_filtered_sekolah[
+                                df_filtered_sekolah["Kelas"] == selected_kelas
+                            ]
 
                             if df_final_siswa.empty:
-                                st.info("Tidak ada siswa pada kombinasi Sekolah dan Kelas tersebut.")
+                                st.info(
+                                    "Tidak ada siswa pada kombinasi Sekolah dan Kelas tersebut."
+                                )
                             else:
                                 st.markdown("---")
                                 st.markdown(
                                     f"### Daftar Siswa: {selected_sekolah} — Kelas {selected_kelas}"
                                     f" ({selected_mapel if selected_mapel else 'Mapel Belum Diisi'})"
                                 )
-                                st.write("Tentukan status kehadiran masing-masing siswa di bawah ini:")
+                                st.write(
+                                    "Tentukan status kehadiran masing-masing siswa di bawah ini:"
+                                )
 
                                 with st.form("form_presensi"):
                                     status_list = []
-                                    for idx, row in df_final_siswa.iterrows():
+                                    for _, row in df_final_siswa.iterrows():
                                         c1, c2, c3 = st.columns([1, 3, 2])
                                         with c1:
                                             st.write(
                                                 f"No. {row.get('No_Absen', '-')}"
                                             )
                                         with c2:
-                                            st.write(f"**{row.get('Nama_Siswa')}**")
+                                            st.write(
+                                                f"**{row.get('Nama_Siswa')}**"
+                                            )
                                         with c3:
                                             status = st.selectbox(
                                                 "Status",
-                                                ["Hadir", "Sakit", "Izin", "Alfa"],
-                                                key=f"status_{selected_sekolah}_{selected_kelas}_{row.get('No_Absen')}_{row.get('Nama_Siswa')}",
+                                                [
+                                                    "Hadir",
+                                                    "Sakit",
+                                                    "Izin",
+                                                    "Alfa",
+                                                ],
+                                                key=(
+                                                    f"status_{selected_sekolah}_{selected_kelas}_"
+                                                    f"{row.get('No_Absen')}_{row.get('Nama_Siswa')}"
+                                                ),
                                             )
                                         status_list.append(status)
 
-                                    btn_simpan_presensi = st.form_submit_button(
-                                        "💾 Simpan Presensi Harian"
+                                    btn_simpan_presensi = (
+                                        st.form_submit_button(
+                                            "💾 Simpan Presensi Harian"
+                                        )
                                     )
 
                                     if btn_simpan_presensi:
                                         if not selected_mapel:
-                                            st.error("⚠️ Mohon isi Nama Mata Pelajaran terlebih dahulu!")
+                                            st.error(
+                                                "⚠️ Mohon isi Nama Mata Pelajaran terlebih dahulu!"
+                                            )
                                         else:
-                                            with st.spinner("Menyimpan data presensi..."):
-                                                df_final_siswa = df_final_siswa.copy()
-                                                df_final_siswa["Tanggal"] = str(pilih_tanggal)
-                                                df_final_siswa["Mapel"] = selected_mapel
-                                                df_final_siswa["Status"] = status_list
+                                            with st.spinner(
+                                                "Menyimpan data presensi..."
+                                            ):
+                                                df_final_siswa = (
+                                                    df_final_siswa.copy()
+                                                )
+                                                df_final_siswa["Tanggal"] = (
+                                                    str(pilih_tanggal)
+                                                )
+                                                df_final_siswa["Mapel"] = (
+                                                    selected_mapel
+                                                )
+                                                df_final_siswa["Status"] = (
+                                                    status_list
+                                                )
 
                                                 try:
                                                     sheet_absensi = (
-                                                        sh_guru.worksheet("Absensi Siswa")
+                                                        sh_guru.worksheet(
+                                                            "Absensi Siswa"
+                                                        )
                                                     )
                                                 except Exception:
                                                     # Jika tab belum ada, buat otomatis
-                                                    sheet_absensi = sh_guru.add_worksheet(
-                                                        title="Absensi Siswa",
-                                                        rows="1000",
-                                                        cols="10",
+                                                    sheet_absensi = (
+                                                        sh_guru.add_worksheet(
+                                                            title=(
+                                                                "Absensi Siswa"
+                                                            ),
+                                                            rows="1000",
+                                                            cols="10",
+                                                        )
                                                     )
                                                     sheet_absensi.append_row(
                                                         [
@@ -375,27 +428,61 @@ else:
                                                     )
 
                                                 rows_to_add = []
-                                                for _, r in df_final_siswa.iterrows():
+                                                for (
+                                                    _,
+                                                    r,
+                                                ) in df_final_siswa.iterrows():
                                                     rows_to_add.append(
                                                         [
-                                                            str(r.get("Tanggal", "")),
-                                                            str(r.get("Sekolah", "")),
-                                                            str(r.get("Kelas", "")),
-                                                            str(r.get("Mapel", "")),
-                                                            str(r.get("No_Absen", "")),
-                                                            str(r.get("Nama_Siswa", "")),
-                                                            str(r.get("Status", "")),
+                                                            str(
+                                                                r.get(
+                                                                    "Tanggal", ""
+                                                                )
+                                                            ),
+                                                            str(
+                                                                r.get(
+                                                                    "Sekolah", ""
+                                                                )
+                                                            ),
+                                                            str(
+                                                                r.get(
+                                                                    "Kelas", ""
+                                                                )
+                                                            ),
+                                                            str(
+                                                                r.get("Mapel", "")
+                                                            ),
+                                                            str(
+                                                                r.get(
+                                                                    "No_Absen",
+                                                                    "",
+                                                                )
+                                                            ),
+                                                            str(
+                                                                r.get(
+                                                                    "Nama_Siswa",
+                                                                    "",
+                                                                )
+                                                            ),
+                                                            str(
+                                                                r.get(
+                                                                    "Status", ""
+                                                                )
+                                                            ),
                                                         ]
                                                     )
 
-                                                sheet_absensi.append_rows(rows_to_add)
+                                                sheet_absensi.append_rows(
+                                                    rows_to_add
+                                                )
                                                 st.success(
-                                                    "✅ Data presensi harian berhasil"
-                                                    " disimpan ke database!"
+                                                    "✅ Data presensi harian berhasil "
+                                                    "disimpan ke database!"
                                                 )
                     else:
                         st.error(
-                            "❌ Format kolom pada tab 'Data Kelas-Siswa' tidak sesuai. Pastikan ada kolom: Sekolah, Kelas, Nama_Siswa."
+                            "❌ Format kolom pada tab 'Data Kelas-Siswa' tidak sesuai. "
+                            "Pastikan ada kolom: Sekolah, Kelas, Nama_Siswa."
                         )
             except Exception as e:
                 st.error(
@@ -405,8 +492,8 @@ else:
         elif menu == "📈 Rekap Semester":
             st.subheader("📈 Rekapitulasi Ketidakhadiran Semester")
             st.write(
-                "Rekapitulasi otomatis S, I, A untuk semester ganjil dan"
-                " genap."
+                "Rekapitulasi otomatis S, I, A untuk semester ganjil dan "
+                "genap."
             )
 
             tab_ganjil, tab_genap = st.tabs(
@@ -427,8 +514,8 @@ else:
                         st.info("Belum ada data rekap semester ganjil.")
                 except Exception:
                     st.info(
-                        "Tab 'Rekap Semester Ganjil' belum tersedia di"
-                        " Spreadsheet Anda."
+                        "Tab 'Rekap Semester Ganjil' belum tersedia di "
+                        "Spreadsheet Anda."
                     )
 
             with tab_genap:
@@ -445,6 +532,6 @@ else:
                         st.info("Belum ada data rekap semester genap.")
                 except Exception:
                     st.info(
-                        "Tab 'Rekap Semester Genap' belum tersedia di"
-                        " Spreadsheet Anda."
+                        "Tab 'Rekap Semester Genap' belum tersedia di "
+                        "Spreadsheet Anda."
                     )
