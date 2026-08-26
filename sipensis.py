@@ -36,7 +36,7 @@ def load_master_registry():
         return None
 
 
-# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester (Termasuk Mapel)
+# Fungsi untuk Kalkulasi & Sinkronisasi Otomatis Rekap Semester (Termasuk Alpa & Jumlah_TH)
 def proses_update_rekap_semester(sh_guru):
     try:
         sheet_absensi = sh_guru.worksheet("Absensi Siswa")
@@ -73,7 +73,8 @@ def proses_update_rekap_semester(sh_guru):
                         "Hadir",
                         "Sakit",
                         "Izin",
-                        "Alfa",
+                        "Alpa",
+                        "Jumlah_TH",
                     ]
                 )
 
@@ -85,9 +86,12 @@ def proses_update_rekap_semester(sh_guru):
                 fill_value=0,
             ).reset_index()
 
-            for col in ["Hadir", "Sakit", "Izin", "Alfa"]:
+            for col in ["Hadir", "Sakit", "Izin", "Alpa"]:
                 if col not in pivot.columns:
                     pivot[col] = 0
+
+            # Kalkulasi Jumlah Ketidakhadiran (Sakit + Izin + Alpa)
+            pivot["Jumlah_TH"] = pivot["Sakit"] + pivot["Izin"] + pivot["Alpa"]
 
             cols_order = [
                 "Sekolah",
@@ -98,7 +102,8 @@ def proses_update_rekap_semester(sh_guru):
                 "Hadir",
                 "Sakit",
                 "Izin",
-                "Alfa",
+                "Alpa",
+                "Jumlah_TH",
             ]
             existing_cols = [c for c in cols_order if c in pivot.columns]
             return pivot[existing_cols]
@@ -111,7 +116,7 @@ def proses_update_rekap_semester(sh_guru):
             ws_g = sh_guru.worksheet("Rekap Semester Ganjil")
         except Exception:
             ws_g = sh_guru.add_worksheet(
-                title="Rekap Semester Ganjil", rows="1000", cols="10"
+                title="Rekap Semester Ganjil", rows="1000", cols="12"
             )
         ws_g.clear()
         if not df_rekap_ganjil.empty:
@@ -125,7 +130,7 @@ def proses_update_rekap_semester(sh_guru):
             ws_gen = sh_guru.worksheet("Rekap Semester Genap")
         except Exception:
             ws_gen = sh_guru.add_worksheet(
-                title="Rekap Semester Genap", rows="1000", cols="10"
+                title="Rekap Semester Genap", rows="1000", cols="12"
             )
         ws_gen.clear()
         if not df_rekap_genap.empty:
@@ -320,7 +325,8 @@ else:
                 try:
                     df_upload = pd.read_excel(uploaded_file)
                     st.success("File Excel berhasil diunggah! Pratinjau data:")
-                    st.dataframe(df_upload, use_container_width=True)
+                    with st.container(border=True):
+                        st.dataframe(df_upload, use_container_width=True)
 
                     if st.button("🚀 Sinkronkan & Simpan ke Spreadsheet Anda"):
                         with st.spinner("Menyimpan ke Google Sheets..."):
@@ -344,9 +350,10 @@ else:
                 sheet_siswa = sh_guru.worksheet("Data Kelas-Siswa")
                 data_siswa = sheet_siswa.get_all_records()
                 if data_siswa:
-                    st.dataframe(
-                        pd.DataFrame(data_siswa), use_container_width=True
-                    )
+                    with st.container(border=True):
+                        st.dataframe(
+                            pd.DataFrame(data_siswa), use_container_width=True
+                        )
                 else:
                     st.info("Belum ada data siswa di database Anda.")
             except Exception as e:
@@ -445,13 +452,14 @@ else:
                                                     f"**{row.get('Nama_Siswa')}**"
                                                 )
                                             with c3:
+                                                # Status menggunakan 'Alpa'
                                                 status = st.radio(
                                                     "Status",
                                                     [
                                                         "Hadir",
                                                         "Sakit",
                                                         "Izin",
-                                                        "Alfa",
+                                                        "Alpa",
                                                     ],
                                                     horizontal=True,
                                                     key=(
@@ -587,7 +595,7 @@ else:
         elif menu == "📈 Rekap Semester":
             st.subheader("📈 Rekapitulasi Ketidakhadiran Semester")
             st.write(
-                "Rekapitulasi otomatis S, I, A, dan Hadir berdasarkan data presensi harian per Sekolah, Kelas, dan Mata Pelajaran."
+                "Rekapitulasi otomatis Hadir, Sakit, Izin, Alpa, dan Jumlah TH berdasarkan data presensi harian."
             )
 
             # Sinkronisasi otomatis saat menu dibuka
@@ -610,61 +618,64 @@ else:
 
                     df_rekap = pd.DataFrame(data_rekap)
 
-                    # Panel Filter Interaktif Sesuai Kebutuhan Lapangan Guru
-                    st.markdown("#### 🔍 Filter Data Rekapitulasi")
-                    col_f1, col_f2, col_f3 = st.columns(3)
+                    # Panel Filter Interaktif
+                    with st.container(border=True):
+                        st.markdown("#### 🔍 Filter Data Rekapitulasi")
+                        col_f1, col_f2, col_f3 = st.columns(3)
 
-                    schools = (
-                        df_rekap["Sekolah"].unique().tolist()
-                        if "Sekolah" in df_rekap.columns
-                        else []
-                    )
-                    sel_school = col_f1.selectbox(
-                        "🏫 Pilih Sekolah",
-                        ["Semua Sekolah"] + schools,
-                        key=f"sch_{nama_sheet}",
-                    )
-
-                    if sel_school != "Semua Sekolah":
-                        classes = (
-                            df_rekap[df_rekap["Sekolah"] == sel_school]["Kelas"]
-                            .unique()
-                            .tolist()
-                            if "Kelas" in df_rekap.columns
+                        schools = (
+                            df_rekap["Sekolah"].unique().tolist()
+                            if "Sekolah" in df_rekap.columns
                             else []
                         )
-                    else:
-                        classes = (
-                            df_rekap["Kelas"].unique().tolist()
-                            if "Kelas" in df_rekap.columns
+                        sel_school = col_f1.selectbox(
+                            "🏫 Pilih Sekolah",
+                            ["Semua Sekolah"] + schools,
+                            key=f"sch_{nama_sheet}",
+                        )
+
+                        if sel_school != "Semua Sekolah":
+                            classes = (
+                                df_rekap[df_rekap["Sekolah"] == sel_school][
+                                    "Kelas"
+                                ]
+                                .unique()
+                                .tolist()
+                                if "Kelas" in df_rekap.columns
+                                else []
+                            )
+                        else:
+                            classes = (
+                                df_rekap["Kelas"].unique().tolist()
+                                if "Kelas" in df_rekap.columns
+                                else []
+                            )
+                        sel_class = col_f2.selectbox(
+                            "📚 Pilih Kelas",
+                            ["Semua Kelas"] + classes,
+                            key=f"cls_{nama_sheet}",
+                        )
+
+                        df_filtered_tmp = df_rekap.copy()
+                        if sel_school != "Semua Sekolah":
+                            df_filtered_tmp = df_filtered_tmp[
+                                df_filtered_tmp["Sekolah"] == sel_school
+                            ]
+                        if sel_class != "Semua Kelas":
+                            df_filtered_tmp = df_filtered_tmp[
+                                df_filtered_tmp["Kelas"] == sel_class
+                            ]
+
+                        mapels = (
+                            df_filtered_tmp["Mapel"].unique().tolist()
+                            if "Mapel" in df_filtered_tmp.columns
                             else []
                         )
-                    sel_class = col_f2.selectbox(
-                        "📚 Pilih Kelas",
-                        ["Semua Kelas"] + classes,
-                        key=f"cls_{nama_sheet}",
-                    )
-
-                    df_filtered_tmp = df_rekap.copy()
-                    if sel_school != "Semua Sekolah":
-                        df_filtered_tmp = df_filtered_tmp[
-                            df_filtered_tmp["Sekolah"] == sel_school
-                        ]
-                    if sel_class != "Semua Kelas":
-                        df_filtered_tmp = df_filtered_tmp[
-                            df_filtered_tmp["Kelas"] == sel_class
-                        ]
-
-                    mapels = (
-                        df_filtered_tmp["Mapel"].unique().tolist()
-                        if "Mapel" in df_filtered_tmp.columns
-                        else []
-                    )
-                    sel_mapel = col_f3.selectbox(
-                        "📖 Pilih Mata Pelajaran",
-                        ["Semua Mapel"] + mapels,
-                        key=f"mpl_{nama_sheet}",
-                    )
+                        sel_mapel = col_f3.selectbox(
+                            "📖 Pilih Mata Pelajaran",
+                            ["Semua Mapel"] + mapels,
+                            key=f"mpl_{nama_sheet}",
+                        )
 
                     # Terapkan Filter ke DataFrame Tampilan
                     df_final = df_rekap.copy()
@@ -676,10 +687,13 @@ else:
                         df_final = df_final[df_final["Mapel"] == sel_mapel]
 
                     st.markdown("---")
-                    st.dataframe(df_final, use_container_width=True)
+                    with st.container(border=True):
+                        st.dataframe(df_final, use_container_width=True)
 
                 except Exception:
-                    st.info(f"Tab '{nama_sheet}' belum tersedia atau belum ada data.")
+                    st.info(
+                        f"Tab '{nama_sheet}' belum tersedia atau belum ada data."
+                    )
 
             with tab_ganjil:
                 st.markdown("### Rekap Semester Ganjil")
